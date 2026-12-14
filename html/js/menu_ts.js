@@ -953,6 +953,7 @@ function openPopUp(dataType, element) {
             var input = content.createInput("text", dbKey, data[dbKey]);
             input.setAttribute("placeholder", "{{.playlist.fileM3U.placeholder}}");
             content.appendRow("{{.playlist.fileM3U.title}}", input);
+            content.description("{{.playlist.fileM3U.description}}");
             // Tuner
             if (SERVER["settings"]["buffer"] != "-") {
                 var text = new Array();
@@ -1166,6 +1167,12 @@ function openPopUp(dataType, element) {
                 default:
                     break;
             }
+            // Starting channel number for new channels from this filter
+            var dbKey = "startingNumber";
+            var input = content.createInput("text", dbKey, (data[dbKey] == undefined ? "" : data[dbKey]));
+            input.setAttribute("placeholder", "{{.filter.startingNumber.placeholder}}");
+            content.appendRow("{{.filter.startingNumber.title}}", input);
+            content.description("{{.filter.startingNumber.description}}");
             // Interaktion
             content.createInteraction();
             // Löschen
@@ -1199,6 +1206,17 @@ function openPopUp(dataType, element) {
             var input = content.createInput("text", dbKey, data[dbKey]);
             input.setAttribute("placeholder", "{{.xmltv.fileXMLTV.placeholder}}");
             content.appendRow("{{.xmltv.fileXMLTV.title}}", input);
+            // Time offset, in hours, for guides whose times are off by a fixed amount
+            var text = new Array();
+            var values = new Array();
+            for (var h = -12; h <= 12; h += 0.5) {
+                values.push(h.toString());
+                text.push((h > 0 ? "+" : "") + h.toString() + " h");
+            }
+            var dbKey = "offset";
+            var select = content.createSelect(text, values, (data[dbKey] == undefined ? "0" : String(data[dbKey])), dbKey);
+            content.appendRow("{{.xmltv.offset.title}}", select);
+            content.description("{{.xmltv.offset.description}}");
             // Interaktion
             content.createInteraction();
             // Löschen

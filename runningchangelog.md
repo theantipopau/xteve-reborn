@@ -12,6 +12,84 @@ being worked on), and say plainly what has *not* been verified yet.
 
 ---
 
+## 3.0.7 — released
+
+Version `3.0.7.0307` (`xteve.go`), tagged `v3.0.7`, release notes in `tools/release/notes-v3.0.7.md`. README
+"What's new in 3.0.7", current-release line, feature list and the docs site updated with the tag.
+
+### Guide time offset per XMLTV source (upstream xteve #205)
+
+- XMLTV source popup has a **Time offset** select (−12 to +12 h, half-hour steps), stored as `offset` on
+  the source. `getProgramData` shifts each programme's start/stop (`shiftXMLTVTime`, keeps the zone;
+  unparseable times pass through). `saveFiles` rebuilds the guide when an existing source's offset
+  changes (other edits to an existing source still do not rebuild, as before).
+- Verified: `TestXMLTVOffset`. End to end: a 20:00 programme came out at 19:00 with −1 h; changing it to
+  +2 h in the web UI and saving rebuilt the guide with 22:00.
+
+### Starting channel number per filter (upstream xteve #235)
+
+- Filter popup has **Starting channel number** (`startingNumber`). `filterThisStream` returns the matched
+  filter's number, stored on the stream as `_filter.start`; `createXEPGDatabase` numbers new channels
+  from it, with one search position per starting number over the shared set of used numbers, so ranges
+  never collide. Existing channels keep their numbers. Filters are now applied in creation order
+  (`createFilterRules` sorted the map keys), so a stream matching two filters always gets the same one.
+- Verified: `TestCreateXEPGDatabaseUsesFilterStartingNumber`. End to end: Sport filter at 500 gave
+  "Sky Sport" 500 while News channels got 1000/1001; the field shows and keeps its value in the UI.
+
+### Not done, from the same review
+
+- Pruning the output guide to the lineup (m3u-stream-merger-proxy's idea): already the case, `xteve.xml`
+  only carries programmes of active, mapped channels.
+- Name-based auto-mapping to XMLTV (upstream #367), the cold-tune bootstrap and the other open items in
+  issue #3: not started.
+
+### Dashboard wording
+
+- The backup buttons said "from other providers" / "multi-provider"; reworded for same-provider variants.
+
+### Xtream Codes login as a playlist source (issue #4)
+
+- **New** (`src/xtream.go`). An M3U source of the form
+  `http://server:port/player_api.php?username=USER&password=PASS` is read through the Xtream API: login
+  check (`auth` 1, status Active), `get_live_categories`, `get_live_streams`. The result is written as a
+  normal M3U, so filters, mapping, backups and the guide all work unchanged. Channels get
+  `channel-id="<stream_id>"`, so channel identity is stable; the order is group, then the provider's
+  `num`, so an unchanged lineup is byte-identical and the hourly change check (`src/refresh.go`) does not
+  rebuild for nothing. Streams are `/live/<user>/<pass>/<id>.ts`, or `.m3u8` with `&output=m3u8`. The
+  guide is added as a normal XMLTV source (`xmltv.php`). Hint text added under the M3U field and in the
+  setup wizard.
+- Errors never contain the source URL (it holds the password), and the download log line shows only the
+  host. The existing `Check File:`/`Save File:` log lines still print the full source URL, as they always
+  have for `get.php` URLs with credentials.
+- Verified: `TestParseXtreamSource`, `TestBuildXtreamM3U` (mixed string/number ids, a quote in a group
+  name, a newline in a name, a stream without id skipped), `TestBuildXtreamM3ULoginFailed`. End to end
+  against a fake panel whose `get.php` returns 403: lineup of 3 channels from the API, streams played.
+  Not verified against a real Xtream panel.
+
+### Backups without XMLTV and same-provider variants (issue #5)
+
+- **Auto-fill** (`src/autobackup.go`) no longer needs two providers. The same provider's SD/HD/FHD
+  variants fill too, after other providers' streams. Channels that are not active (in XEPG mode: no
+  guide mapping) are now used as backups; they still do not receive backups.
+- **Same-account backups are failover only** (`src/buffer.go`, `sourceAccount`). The load-spreading
+  rule moved viewers off a busy-but-working primary to an idle backup. For a variant on the same
+  account that would open a second connection on the account instead of sharing the running stream,
+  so such a backup is now used only when the primary does not answer. Account = host, plus the user
+  for `/live/<user>/...` URLs.
+- **PMS mode** (no XEPG, no channel database) has no configured backups. `getLineup` now gives each
+  channel the other channels with the same normalised name as backups (`nameMatchedBackups`).
+- **Bug: backups never reached the stream in most cases** (`src/system.go`, `createStreamingURL`).
+  The streaming-URL cache kept an entry as first created. `buildM3U` registers every channel without
+  backups during each guide build, before the lineup does, so the lineup's backups were dropped, and
+  later backup edits were never picked up. The entry is now refreshed on every call (same id, so
+  client URLs do not change), and `buildM3U` passes the backups too.
+- Verified: `TestAutoFillBackupsUsesSameProviderVariants`, `TestAutoFillBackupsPrefersOtherProviders`,
+  `TestAutoFillBackupsInactiveChannelsServeAsBackupsOnly` (replacing the two tests that pinned the old
+  rules), `TestNameMatchedBackups`, `TestStreamingURLPicksUpBackupChanges` (failed before the fix),
+  `TestResolveReachableStreamURLKeepsSameAccountVariantForFailover`. End to end in PMS mode: a dead
+  "CNN HD" (503) played from "CNN" on the same panel. `go test -race ./...` clean; race build of the
+  end-to-end run reported no races. XEPG-mode auto-fill was tested by unit tests only, not in the UI.
+
 ## 3.0.6 — released
 
 Version `3.0.6.0306` (`xteve.go`), tagged `v3.0.6`, release notes in `tools/release/notes-v3.0.6.md`. README

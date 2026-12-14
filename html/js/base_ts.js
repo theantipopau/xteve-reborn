@@ -504,7 +504,8 @@ function toggleChannelStatus(id) {
     });
 }
 // autoFillBackups offers the server-side bulk action that fills every
-// channel's empty backup slots with the same channel from other providers.
+// channel's empty backup slots with the same channel by name (other providers
+// first, then the same provider's variants).
 // The server replies with a summary (filled count or why nothing was filled)
 // that the dashboard shows as a toast; a guide rebuild runs automatically.
 // With dryRun the server only reports the plan - nothing is saved - so the

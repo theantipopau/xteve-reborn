@@ -125,6 +125,12 @@
       "title": "Exclude",
       "placeholder": "ES,IT",
       "description": "Channel name must not contain.<br>(Comma separated) Comma means or"
+    },
+    "startingNumber":
+    {
+      "title": "Starting channel number",
+      "placeholder": "e.g. 500",
+      "description": "New channels from this filter are numbered from here. Empty: the first channel number from Settings. Channels that already have a number keep it."
     }
 
   },
@@ -169,8 +175,8 @@
     "fileM3U":
     {
       "title": "M3U File",
-      "placeholder": "File path or URL of the M3U",
-      "description": ""
+      "placeholder": "File path or URL of the M3U, or an Xtream login",
+      "description": "Xtream Codes login, for providers that only offer the Xtream API:<br>http://server:port/player_api.php?username=USER&amp;password=PASS<br>Add &amp;output=m3u8 for HLS streams. For the guide, add an XMLTV file:<br>http://server:port/xmltv.php?username=USER&amp;password=PASS"
     },
     "fileHDHR":
     {
@@ -212,6 +218,12 @@
       "title": "XMLTV File",
       "placeholder": "File path or URL of the XMLTV",
       "description": ""
+    },
+    "offset":
+    {
+      "title": "Time offset",
+      "placeholder": "",
+      "description": "Moves every programme of this guide by the chosen number of hours, for guides whose times are off by a fixed amount."
     }
   },
   "mapping":
@@ -560,8 +572,8 @@
     "m3u":
     {
       "title": "M3U Playlist",
-      "placeholder": "File path or URL of the M3U",
-      "description": "Local or remote playlists"
+      "placeholder": "File path or URL of the M3U, or an Xtream login",
+      "description": "Local or remote playlists.<br>Xtream Codes login: http://server:port/player_api.php?username=USER&amp;password=PASS"
     },
     "xmltv":
     {

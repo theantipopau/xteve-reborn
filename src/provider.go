@@ -172,7 +172,15 @@ func getProviderData(fileType, fileID string) (err error) {
 
 		default:
 
-			if strings.Contains(fileSource, "http://") || strings.Contains(fileSource, "https://") {
+			if xs, ok := parseXtreamSource(fileSource); ok && fileType == "m3u" {
+
+				// Xtream login: the channel list comes from the Xtream API.
+				// Logged by host only, the address holds the password.
+				showInfo("Xtream API:" + xs.base)
+				serverFileName = "Xtream " + strings.TrimPrefix(strings.TrimPrefix(xs.base, "https://"), "http://")
+				body, err = buildXtreamM3U(xs)
+
+			} else if strings.Contains(fileSource, "http://") || strings.Contains(fileSource, "https://") {
 
 				// Laden vom Remote Server
 				showInfo("Download:" + fileSource)

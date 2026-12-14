@@ -119,14 +119,20 @@ func getLineup() (jsonContent []byte, err error) {
 	switch Settings.EpgSource {
 
 	case "PMS":
+
+		var m3uChannels = make([]M3UChannelStructXEPG, len(Data.Streams.Active))
 		for i, dsa := range Data.Streams.Active {
-
-			var m3uChannel M3UChannelStructXEPG
-
-			err = json.Unmarshal([]byte(mapToJSON(dsa)), &m3uChannel)
+			err = json.Unmarshal([]byte(mapToJSON(dsa)), &m3uChannels[i])
 			if err != nil {
 				return
 			}
+		}
+
+		// Without the XEPG channel database there are no configured backups;
+		// channels with the same name are each other's backups instead.
+		var backups = nameMatchedBackups(m3uChannels)
+
+		for i, m3uChannel := range m3uChannels {
 
 			var stream LineupStream
 			stream.GuideName = m3uChannel.Name
@@ -146,7 +152,7 @@ func getLineup() (jsonContent []byte, err error) {
 
 			}
 
-			stream.URL, err = createStreamingURL("DVR", m3uChannel.FileM3UID, stream.GuideNumber, m3uChannel.Name, m3uChannel.URL)
+			stream.URL, err = createStreamingURL("DVR", m3uChannel.FileM3UID, stream.GuideNumber, m3uChannel.Name, m3uChannel.URL, backups[i]...)
 			if err == nil {
 				lineup = append(lineup, stream)
 			} else {

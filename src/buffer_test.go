@@ -278,3 +278,27 @@ func TestResolveReachableStreamURLPicksLeastLoadedSourceWhenAllBusy(t *testing.T
 		t.Fatalf("resolveReachableStreamURL() = %q, want the least-loaded backup %q (1 active stream vs 3)", got, quietBackup.URL)
 	}
 }
+
+// A backup on the same provider account (an SD/HD variant) is failover only:
+// a busy but working primary keeps the viewer, who then shares the running
+// stream instead of opening a second connection on the account. A backup on
+// another account of the same panel still takes the load.
+func TestResolveReachableStreamURLKeepsSameAccountVariantForFailover(t *testing.T) {
+
+	var panel = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusOK)
+	}))
+	defer panel.Close()
+
+	var primary = panel.URL + "/live/alice/pw/1.ts"
+	var variant = panel.URL + "/live/alice/pw/2.ts"
+	var otherAccount = panel.URL + "/live/bob/pw/1.ts"
+
+	if got := resolveReachableStreamURL(newTestStreamInfoWithLoad(t, primary, map[string]int{primary: 1}, variant)); got != primary {
+		t.Errorf("busy primary, same-account variant: got %q, want the primary %q", got, primary)
+	}
+
+	if got := resolveReachableStreamURL(newTestStreamInfoWithLoad(t, primary, map[string]int{primary: 1}, otherAccount)); got != otherAccount {
+		t.Errorf("busy primary, other account: got %q, want %q", got, otherAccount)
+	}
+}

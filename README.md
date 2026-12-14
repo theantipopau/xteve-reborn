@@ -150,6 +150,28 @@ are the per-change detail, including how each fix was verified, and
 
 ---
 
+## What's new in 3.0.7
+
+Released as `v3.0.7`. It's a drop-in upgrade from 3.0.x: same config folder, same endpoints, no migration.
+
+**Xtream Codes login.** For providers that only allow access through the Xtream API, use
+`http://server:port/player_api.php?username=USER&password=PASS` as the playlist's M3U source. Add
+`&output=m3u8` for HLS. For the guide, add `http://server:port/xmltv.php?username=USER&password=PASS` as an
+XMLTV source.
+
+**Backups without XMLTV.** Without XMLTV (guide source PMS), channels with the same name back each other up
+automatically. With XMLTV, **Fill backups** now also uses the same provider's SD/HD/FHD versions, and
+channels not mapped to the guide can be backups. A backup on the same account is used only when the main
+stream is down.
+
+**Fixed: configured backups were often ignored.** The stream address was stored before its backups were
+attached. Backups now apply, and edits to them take effect at the next guide build.
+
+**Guide time offset** per XMLTV source (−12 to +12 hours), for guides whose times are wrong by a fixed
+amount.
+
+**Starting channel number per filter.** New channels from a filter are numbered from its starting number.
+
 ## What's new in 3.0.6
 
 Released as `v3.0.6` — a drop-in upgrade from 3.0.x: same config folder, same endpoints, no migration.
@@ -260,7 +282,7 @@ it would change without saving anything.
 
 ---
 
-## What's different from upstream xTeVe (v3.0.6)
+## What's different from upstream xTeVe (v3.0.7)
 
 Upstream's last tagged release was `2.2.0`, from 2021. Everything below is new in this fork — the
 per-change detail behind the highlights above, kept in the order it landed.
@@ -637,7 +659,12 @@ No settings or data format changes — safe to drop in over an existing install 
 
 #### Files
 * Merge external M3U files
+* Xtream Codes login as a playlist source, for providers that block playlist downloads: enter
+  `http://server:port/player_api.php?username=USER&password=PASS` as the M3U source (add
+  `&output=m3u8` for HLS). The guide is a normal XMLTV source:
+  `http://server:port/xmltv.php?username=USER&password=PASS`
 * Merge external XMLTV files
+* Time offset per XMLTV source, for guides whose times are wrong by a fixed amount
 * Automatic M3U and XMLTV update: a full refresh at scheduled times, plus a check of each source
   every 60 minutes (configurable in Settings → Playlists & Guide) that rebuilds the guide as soon
   as a source actually changes
@@ -647,10 +674,14 @@ No settings or data format changes — safe to drop in over an existing install 
 * Filtering streams
 * Channel mapping
 * Channel order
+* Starting channel number per filter
 * Channel logos
 * Channel categories
 * Up to 3 backup stream URLs per channel — if the primary fails to respond, the next reachable
   one is used automatically (see the Mapping editor's channel popup)
+* Auto-fill backups by channel name, from other providers and from the same provider's SD/HD/FHD
+  variants; channels without a guide mapping can be backups too. Without XEPG (guide source PMS),
+  channels with the same name back each other up automatically
 
 #### Streaming
 * Buffer with HLS / M3U8 support
@@ -663,7 +694,7 @@ No settings or data format changes — safe to drop in over an existing install 
 ## Downloads
 Prebuilt binaries (Windows/Linux/macOS, amd64+arm64) are published on the
 [Releases page](https://github.com/theantipopau/xteve-reborn/releases). The current release is
-`3.0.6`. Each release includes an `xteve-reborn_<version>_checksums.txt` file of SHA-256 hashes, and
+`3.0.7`. Each release includes an `xteve-reborn_<version>_checksums.txt` file of SHA-256 hashes, and
 is built by CI (`.github/workflows/release.yml`) rather than by hand. You can also build from
 source (below).
 

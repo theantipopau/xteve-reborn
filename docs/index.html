@@ -146,7 +146,7 @@
       fork of the original xTeVe — faster, safer, and kept current.
     </p>
     <div class="cta">
-      <a class="btn primary" href="https://github.com/theantipopau/xteve-reborn/releases/latest">Download 3.0.6</a>
+      <a class="btn primary" href="https://github.com/theantipopau/xteve-reborn/releases/latest">Download 3.0.7</a>
       <a class="btn ghost" href="https://github.com/theantipopau/xteve-reborn#highlights-what-this-fork-fixes-or-adds-over-upstream-xteve">What this fork fixes</a>
       <a class="btn ghost" href="https://github.com/theantipopau/xteve-reborn">Source on GitHub</a>
     </div>
@@ -209,19 +209,18 @@
 
 <section id="whatsnew">
   <div class="wrap">
-    <h2>What's new in 3.0.6</h2>
-    <p class="sub">Released as <code>v3.0.6</code> — a drop-in upgrade from 3.0.x; the in-app updater offers
+    <h2>What's new in 3.0.7</h2>
+    <p class="sub">Released as <code>v3.0.7</code> — a drop-in upgrade from 3.0.x; the in-app updater offers
     it automatically. Earlier notes are in the README.</p>
     <div class="credits card">
       <ul>
-        <li><strong>Other websites can no longer control it.</strong> Browser requests from another site
-          to the web interface and API are refused. Plex, Emby, Jellyfin and the web UI are unaffected.</li>
-        <li><strong>Settings survive a crash.</strong> Settings and the channel database are saved with a
-          safe swap, so a crash mid-save can't truncate them.</li>
-        <li><strong>Steadier streaming.</strong> Fixes a memory leak while watching, a CPU spin after a
-          failed stream, and tuner miscounts when two clients tune at once.</li>
-        <li><strong>Much faster large imports.</strong> 20,000 new channels went from over five minutes to
-          a fraction of a second.</li>
+        <li><strong>Xtream Codes login.</strong> Use your Xtream login as a playlist source, for providers
+          that block playlist downloads.</li>
+        <li><strong>Backups without XMLTV.</strong> Channels with the same name back each other up, including
+          a provider's SD/HD/FHD versions. Configured backups that were often ignored now work.</li>
+        <li><strong>Guide time offset</strong> per XMLTV source, for guides whose times are off by a fixed
+          amount.</li>
+        <li><strong>Starting channel number per filter.</strong> Keep sports at 500 and news at 1000.</li>
       </ul>
     </div>
   </div>

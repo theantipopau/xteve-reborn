@@ -281,16 +281,29 @@ func createXEPGDatabase() (err error) {
 		}
 	}
 
-	var nextFreeNumber = Settings.MappingFirstChannel
+	// One search position per starting number: the global first channel
+	// number, plus each filter's own starting number. All share the set of
+	// used numbers, so ranges that run into each other never collide.
+	var nextFreeNumber = map[float64]float64{}
 
-	var getFreeChannelNumber = func() (xChannelID string) {
+	var getFreeChannelNumber = func(start float64) (xChannelID string) {
 
-		for usedChannelNumbers[nextFreeNumber] {
-			nextFreeNumber++
+		if start <= 0 {
+			start = Settings.MappingFirstChannel
 		}
 
-		usedChannelNumbers[nextFreeNumber] = true
-		return fmt.Sprintf("%g", nextFreeNumber)
+		var number, ok = nextFreeNumber[start]
+		if !ok {
+			number = start
+		}
+
+		for usedChannelNumbers[number] {
+			number++
+		}
+
+		usedChannelNumbers[number] = true
+		nextFreeNumber[start] = number
+		return fmt.Sprintf("%g", number)
 	}
 
 	var generateHashForChannel = func(m3uID string, groupTitle string, tvgID string, tvgName string, uuidKey string, uuidValue string) string {
@@ -428,7 +441,8 @@ func createXEPGDatabase() (err error) {
 		case false:
 			// Neuer Kanal
 			var xepg = createNewID()
-			var xChannelID = getFreeChannelNumber()
+			var filterStart, _ = strconv.ParseFloat(m3uChannel.FilterStart, 64)
+			var xChannelID = getFreeChannelNumber(filterStart)
 
 			var newChannel XEPGChannelStruct
 			newChannel.FileM3UID = m3uChannel.FileM3UID
@@ -701,6 +715,40 @@ func createXMLTVFile() (err error) {
 // Programmdaten erstellen (createXMLTVFile)
 // programIndex holds each file's programmes grouped by channel id; it is
 // filled on first use of a file and shared across one createXMLTVFile run.
+// xmltvOffset is the time correction set on a guide source (Guide → XMLTV →
+// "Time offset", in hours), for guides whose times are wrong by a fixed amount.
+func xmltvOffset(fileID string) time.Duration {
+
+	var file, _ = Settings.Files.XMLTV[fileID].(map[string]interface{})
+
+	var hours float64
+	switch value := file["offset"].(type) {
+	case float64:
+		hours = value
+	case string:
+		hours, _ = strconv.ParseFloat(strings.TrimPrefix(value, "+"), 64)
+	}
+
+	return time.Duration(hours * float64(time.Hour))
+}
+
+// shiftXMLTVTime moves an XMLTV time ("20060102150405 +0100") by offset and
+// keeps its zone. A time it cannot parse is returned unchanged.
+func shiftXMLTVTime(value string, offset time.Duration) string {
+
+	if offset == 0 {
+		return value
+	}
+
+	for _, layout := range []string{"20060102150405 -0700", "20060102150405"} {
+		if t, err := time.Parse(layout, value); err == nil {
+			return t.Add(offset).Format(layout)
+		}
+	}
+
+	return value
+}
+
 func getProgramData(xepgChannel XEPGChannelStruct, programIndex map[string]map[string][]*Program) (xepgXML XMLTV, err error) {
 
 	var xmltvFile = System.Folder.Data + xepgChannel.XmltvFile
@@ -733,6 +781,8 @@ func getProgramData(xepgChannel XEPGChannelStruct, programIndex map[string]map[s
 
 	}
 
+	var offset = xmltvOffset(strings.TrimSuffix(xepgChannel.XmltvFile, ".xml"))
+
 	for _, xmltvProgram := range programs {
 
 		if xmltvProgram.Channel == channelID {
@@ -741,8 +791,8 @@ func getProgramData(xepgChannel XEPGChannelStruct, programIndex map[string]map[s
 
 			// Channel ID
 			program.Channel = xepgChannel.XChannelID
-			program.Start = xmltvProgram.Start
-			program.Stop = xmltvProgram.Stop
+			program.Start = shiftXMLTVTime(xmltvProgram.Start, offset)
+			program.Stop = shiftXMLTVTime(xmltvProgram.Stop, offset)
 
 			// Title
 			program.Title = xmltvProgram.Title

@@ -121,3 +121,77 @@ func TestCreateXEPGDatabaseAllocatesFreeIDsAndNumbers(t *testing.T) {
 		}
 	}
 }
+
+// A guide whose times are wrong by a fixed amount is corrected by the offset
+// set on its source; the zone is kept, unparseable times pass through.
+func TestXMLTVOffset(t *testing.T) {
+
+	var old = Settings.Files.XMLTV
+	Settings.Files.XMLTV = map[string]interface{}{
+		"Xa": map[string]interface{}{"offset": "-1.5"},
+		"Xb": map[string]interface{}{"offset": float64(2)},
+		"Xc": map[string]interface{}{},
+	}
+	t.Cleanup(func() { Settings.Files.XMLTV = old })
+
+	var cases = []struct {
+		file, in, want string
+	}{
+		{"Xa", "20261214200000 +0100", "20261214183000 +0100"},
+		{"Xb", "20261214230000 -0500", "20261215010000 -0500"},
+		{"Xb", "20261214230000", "20261215010000"},
+		{"Xb", "garbage", "garbage"},
+		{"Xc", "20261214200000 +0100", "20261214200000 +0100"},
+		{"missing", "20261214200000 +0100", "20261214200000 +0100"},
+	}
+
+	for _, c := range cases {
+		if got := shiftXMLTVTime(c.in, xmltvOffset(c.file)); got != c.want {
+			t.Errorf("%s %q = %q, want %q", c.file, c.in, got, c.want)
+		}
+	}
+}
+
+// New channels from a filter with a starting number are numbered from it,
+// others from the global first channel number; numbers in use are skipped.
+func TestCreateXEPGDatabaseUsesFilterStartingNumber(t *testing.T) {
+
+	var oldXEPG, oldFirst, oldActive = System.File.XEPG, Settings.MappingFirstChannel, Data.Streams.Active
+	t.Cleanup(func() {
+		System.File.XEPG, Settings.MappingFirstChannel, Data.Streams.Active = oldXEPG, oldFirst, oldActive
+	})
+
+	System.File.XEPG = filepath.Join(t.TempDir(), "xepg.json")
+	var existing = `{"x-ID.0":{"x-channelID":"500","_file.m3u.id":"M1","name":"Old","x-name":"Old"}}`
+	if err := os.WriteFile(System.File.XEPG, []byte(existing), 0644); err != nil {
+		t.Fatal(err)
+	}
+	Settings.MappingFirstChannel = 1000
+
+	Data.Streams.Active = nil
+	for _, c := range [][2]string{{"News1", ""}, {"Sport1", "500"}, {"Sport2", "500"}, {"News2", ""}} {
+		Data.Streams.Active = append(Data.Streams.Active, map[string]interface{}{
+			"_file.m3u.id": "M2", "name": c[0], "group-title": "G", "url": "http://x/" + c[0], "_filter.start": c[1],
+		})
+	}
+
+	if err := createXEPGDatabase(); err != nil {
+		t.Fatal(err)
+	}
+
+	var got = map[string]string{}
+	for _, c := range Data.XEPG.Channels {
+		var ch XEPGChannelStruct
+		if err := json.Unmarshal([]byte(mapToJSON(c)), &ch); err != nil {
+			t.Fatal(err)
+		}
+		got[ch.Name] = ch.XChannelID
+	}
+
+	var want = map[string]string{"Old": "500", "News1": "1000", "Sport1": "501", "Sport2": "502", "News2": "1001"}
+	for name, number := range want {
+		if got[name] != number {
+			t.Errorf("%s = %q, want %q (all: %v)", name, got[name], number, got)
+		}
+	}
+}

@@ -173,6 +173,9 @@ type Filter struct {
 	CaseSensitive bool
 	Rule          string
 	Type          string
+	// StartingNumber: new channels from this filter are numbered from here
+	// (0: from the global "first channel number").
+	StartingNumber float64
 }
 
 // XEPGChannelStruct : XEPG Struktur
@@ -226,6 +229,9 @@ type M3UChannelStructXEPG struct {
 	// XDirectives is the provider's per-stream directives, newline separated
 	// (see XEPGChannelStruct.XDirectives).
 	XDirectives string `json:"_directives,omitempty"`
+	// FilterStart is the starting channel number of the filter that let this
+	// stream through, if that filter has one.
+	FilterStart string `json:"_filter.start,omitempty"`
 }
 
 // FilterStruct : Filter Struktur

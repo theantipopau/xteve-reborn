@@ -94,26 +94,48 @@ func TestAutoFillBackupsPreservesExistingBackups(t *testing.T) {
 
 }
 
-// Never fill from the same provider as the channel's own URL, even when the
-// same provider lists the channel twice.
-func TestAutoFillBackupsNeverUsesSameProvider(t *testing.T) {
+// One provider's SD/HD variants back each other up (issue #5): a provider
+// often lists the same channel several times. Failover uses such a backup only
+// when the primary is down (TestResolveReachableStreamURLKeepsSameAccountVariantForFailover).
+func TestAutoFillBackupsUsesSameProviderVariants(t *testing.T) {
 
 	idA, chA := autoBackupTestChannel("1000", "M1", "Discovery", "http://p1/discovery", "")
-	idB, chB := autoBackupTestChannel("2000", "M1", "Discovery", "http://p1/discovery-hd", "")
+	idB, chB := autoBackupTestChannel("2000", "M1", "Discovery HD", "http://p1/discovery-hd", "")
 
 	setupAutoBackupTest(t, map[string]interface{}{idA: chA, idB: chB})
 
-	message, err := autoFillBackups(RequestStruct{Cmd: "autoFillBackups"})
-	if err != nil {
+	if _, err := autoFillBackups(RequestStruct{Cmd: "autoFillBackups"}); err != nil {
 		t.Fatal(err)
 	}
 
-	if chA["x-backup-channel-1"] != "" || chB["x-backup-channel-1"] != "" {
-		t.Errorf("same-provider channels were used as backups: %v / %v", chA["x-backup-channel-1"], chB["x-backup-channel-1"])
+	if chA["x-backup-channel-1"] != "http://p1/discovery-hd" || chB["x-backup-channel-1"] != "http://p1/discovery" {
+		t.Errorf("variants not used as each other's backup: %v / %v", chA["x-backup-channel-1"], chB["x-backup-channel-1"])
 	}
 
-	if message == "" {
-		t.Error("expected an explanatory message when nothing can be filled")
+}
+
+// Another provider's stream fills before the same provider's variant, and a
+// channel in the lineup before one that is not.
+func TestAutoFillBackupsPrefersOtherProviders(t *testing.T) {
+
+	idA, chA := autoBackupTestChannel("1000", "M1", "CNN", "http://p1/cnn", "")
+	idV, chV := autoBackupTestChannel("1001", "M1", "CNN FHD", "http://p1/cnn-fhd", "")
+	idI, chI := autoBackupTestChannel("1002", "M3", "CNN", "http://p3/cnn", "")
+	chI["x-active"] = false
+	idO, chO := autoBackupTestChannel("2000", "M2", "CNN (Backup)", "http://p2/cnn", "")
+
+	setupAutoBackupTest(t, map[string]interface{}{idA: chA, idV: chV, idI: chI, idO: chO})
+
+	if _, err := autoFillBackups(RequestStruct{Cmd: "autoFillBackups"}); err != nil {
+		t.Fatal(err)
+	}
+
+	var got = []interface{}{chA["x-backup-channel-1"], chA["x-backup-channel-2"], chA["x-backup-channel-3"]}
+	var want = []interface{}{"http://p2/cnn", "http://p3/cnn", "http://p1/cnn-fhd"}
+	for i := range want {
+		if got[i] != want[i] {
+			t.Fatalf("backup order = %v, want %v", got, want)
+		}
 	}
 
 }
@@ -136,8 +158,10 @@ func TestAutoFillBackupsOverwriteReplacesExisting(t *testing.T) {
 
 }
 
-// Channels that are not active, have no URL, or have no name are ignored.
-func TestAutoFillBackupsIgnoresInactiveAndUnnamed(t *testing.T) {
+// A channel not in the lineup (not mapped to a guide) can be another
+// channel's backup but never gets backups itself (issue #5). Channels with no
+// URL or no name are ignored.
+func TestAutoFillBackupsInactiveChannelsServeAsBackupsOnly(t *testing.T) {
 
 	idA, chA := autoBackupTestChannel("1000", "M1", "HBO", "http://p1/hbo", "")
 	idB, chB := autoBackupTestChannel("2000", "M2", "HBO", "http://p2/hbo", "")
@@ -154,8 +178,14 @@ func TestAutoFillBackupsIgnoresInactiveAndUnnamed(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if chA["x-backup-channel-1"] != "" {
-		t.Errorf("inactive duplicate was used as a backup: %v", chA["x-backup-channel-1"])
+	if chA["x-backup-channel-1"] != "http://p2/hbo" {
+		t.Errorf("the inactive channel's stream was not used as a backup: %v", chA["x-backup-channel-1"])
+	}
+	if chB["x-backup-channel-1"] != "" {
+		t.Errorf("an inactive channel got a backup: %v", chB["x-backup-channel-1"])
+	}
+	if chA["x-backup-channel-2"] != "" {
+		t.Errorf("a channel without a URL or name was used: %v", chA["x-backup-channel-2"])
 	}
 
 }
@@ -380,4 +410,28 @@ func TestAutoFillBackupsDryRunWithOverwriteChangesNothing(t *testing.T) {
 		t.Errorf("dry run wrote a backup: %v", chB["x-backup-channel-1"])
 	}
 
+}
+
+// In PMS mode there is no channel database: channels with the same name are
+// each other's backups, other providers first, at most three.
+func TestNameMatchedBackups(t *testing.T) {
+
+	var channels = []M3UChannelStructXEPG{
+		{FileM3UID: "M1", Name: "ESPN", URL: "http://p1/espn"},
+		{FileM3UID: "M1", Name: "ESPN FHD", URL: "http://p1/espn-fhd"},
+		{FileM3UID: "M2", Name: "ESPN [HD]", URL: "http://p2/espn"},
+		{FileM3UID: "M2", Name: "ESPN 2", URL: "http://p2/espn2"},
+		{FileM3UID: "M3", Name: "ESPN", URL: "http://p3/espn"},
+		{FileM3UID: "M4", Name: "ESPN", URL: "http://p4/espn"},
+	}
+
+	var backups = nameMatchedBackups(channels)
+
+	var want = []string{"http://p2/espn", "http://p3/espn", "http://p4/espn"}
+	if strings.Join(backups[0], " ") != strings.Join(want, " ") {
+		t.Errorf("ESPN backups = %v, want %v (other providers first, three at most)", backups[0], want)
+	}
+	if len(backups[3]) != 0 {
+		t.Errorf("ESPN 2 is a different channel, got backups %v", backups[3])
+	}
 }

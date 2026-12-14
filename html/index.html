@@ -75,9 +75,9 @@
             <div class="stat">
               <span class="stat-label">XEPG Channels</span>
               <span class="stat-value" id="xepg">&nbsp;</span>
-              <span class="stat-action" onclick="javascript: autoFillBackups(false);" title="Fill empty backup slots with the same channel from other providers">Fill backups from other providers</span>
+              <span class="stat-action" onclick="javascript: autoFillBackups(false);" title="Fill empty backup slots with the same channel by name: other providers first, then the same provider's SD/HD/FHD versions">Fill backups</span>
               <span class="stat-action" onclick="javascript: autoFillBackups(false, true);" title="Show what filling backups would change, without saving anything">Preview backups</span>
-              <span class="stat-action" onclick="javascript: if (confirm('Rebuild ALL backup slots of channels carried by several providers? Custom backups you entered manually are replaced.')) autoFillBackups(true);" title="Rebuild all backup slots for multi-provider channels">Rebuild backups</span>
+              <span class="stat-action" onclick="javascript: if (confirm('Rebuild ALL backup slots of channels that have a same-name match? Custom backups you entered manually are replaced.')) autoFillBackups(true);" title="Rebuild all backup slots of channels that have a same-name match">Rebuild backups</span>
               <span class="stat-sub">Backups on: <span id="backups">&nbsp;</span></span>
             </div>
             <div class="stat">

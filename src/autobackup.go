@@ -25,8 +25,11 @@ type autoBackupChannel struct {
 	url     string
 	// Original URL and backup slots, so updated channels can be written back
 	// into the raw map without disturbing the fields auto-fill doesn't own.
-	raw     map[string]interface{}
-	source  string // _file.m3u.id of the provider this channel came from
+	raw    map[string]interface{}
+	source string // _file.m3u.id of the provider this channel came from
+	// active channels are in the lineup and receive backups. Inactive ones
+	// (not mapped to a guide) can still serve as another channel's backup.
+	active  bool
 	backups [3]string
 }
 
@@ -139,7 +142,7 @@ func autoFillBackups(request RequestStruct) (message string, err error) {
 			continue
 		}
 
-		if xepgChannel.XActive == false || len(xepgChannel.URL) == 0 {
+		if len(xepgChannel.URL) == 0 {
 			continue
 		}
 
@@ -173,6 +176,7 @@ func autoFillBackups(request RequestStruct) (message string, err error) {
 			url:     xepgChannel.URL,
 			raw:     raw,
 			source:  xepgChannel.FileM3UID,
+			active:  xepgChannel.XActive,
 			backups: [3]string{xepgChannel.XBackupChannel1, xepgChannel.XBackupChannel2, xepgChannel.XBackupChannel3},
 		}
 
@@ -188,15 +192,17 @@ func autoFillBackups(request RequestStruct) (message string, err error) {
 
 	for _, group := range byName {
 
-		// A backup only makes sense when the same channel is carried by more
-		// than one provider.
-		var sources []string
+		// A backup needs a second stream of the same channel: another
+		// provider's, or the same provider's SD/HD/FHD variant.
+		var urls []string
+		var hasActive bool
 		for _, entry := range group {
-			if indexOfString(entry.source, sources) == -1 {
-				sources = append(sources, entry.source)
+			if indexOfString(entry.url, urls) == -1 {
+				urls = append(urls, entry.url)
 			}
+			hasActive = hasActive || entry.active
 		}
-		if len(sources) < 2 {
+		if len(urls) < 2 || !hasActive {
 			singleProviderGroups++
 			continue
 		}
@@ -204,6 +210,10 @@ func autoFillBackups(request RequestStruct) (message string, err error) {
 		filledGroups++
 
 		for _, target := range group {
+
+			if !target.active {
+				continue
+			}
 
 			// Collect the empty slot indexes and the URLs already configured,
 			// so filling can never clobber an existing backup.
@@ -231,13 +241,27 @@ func autoFillBackups(request RequestStruct) (message string, err error) {
 
 			var filled int
 
-			for _, candidate := range group {
+			// Other providers first: they survive the target's provider or
+			// account failing. Then the same provider's variants, which only
+			// help when this one stream is down (failover picks them only
+			// then; see resolveReachableStreamURL). Channels in the lineup
+			// before ones that are not.
+			var candidates = append([]*autoBackupChannel(nil), group...)
+			sort.SliceStable(candidates, func(i, j int) bool {
+				var otherI, otherJ = candidates[i].source != target.source, candidates[j].source != target.source
+				if otherI != otherJ {
+					return otherI
+				}
+				return candidates[i].active && !candidates[j].active
+			})
+
+			for _, candidate := range candidates {
 
 				if filled >= len(emptySlots) {
 					break
 				}
 
-				if candidate.id == target.id || candidate.source == target.source {
+				if candidate.id == target.id {
 					continue
 				}
 
@@ -288,9 +312,9 @@ func autoFillBackups(request RequestStruct) (message string, err error) {
 
 		switch {
 		case filledGroups == 0 && singleProviderGroups > 0:
-			message = fmt.Sprintf("No backups filled: %d channel name(s) are shared, but only one provider carries each - there is nothing to fail over to.", singleProviderGroups)
+			message = fmt.Sprintf("No backups filled: %d channel name(s) are shared, but none has a second stream for a channel in the lineup - there is nothing to fail over to.", singleProviderGroups)
 		case filledGroups == 0:
-			message = "No two providers share a channel name, so there was nothing to auto-fill."
+			message = "No two streams share a channel name, so there was nothing to auto-fill."
 		case alreadyFull > 0:
 			message = fmt.Sprintf("No empty backup slots: %d multi-provider channel(s) already have backups. Tick 'overwrite' to rebuild them.", alreadyFull)
 		default:
@@ -308,7 +332,7 @@ func autoFillBackups(request RequestStruct) (message string, err error) {
 			showInfo("Backup preview:" + sample)
 		}
 
-		message = fmt.Sprintf("Dry run: would fill %d backup slot(s) on %d channel(s) from other providers. Nothing was saved.", updatedSlots, updated)
+		message = fmt.Sprintf("Dry run: would fill %d backup slot(s) on %d channel(s). Nothing was saved.", updatedSlots, updated)
 
 		return
 	}
@@ -332,7 +356,54 @@ func autoFillBackups(request RequestStruct) (message string, err error) {
 
 	triggerXEPGRebuild()
 
-	message = fmt.Sprintf("Backup slots filled on %d channel(s) from other providers.", updated)
+	message = fmt.Sprintf("Backup slots filled on %d channel(s).", updated)
+
+	return
+}
+
+// nameMatchedBackups gives each channel up to three backup URLs: the other
+// channels with the same normalised name, other providers first, then the same
+// provider's variants (which failover uses only when the primary is down).
+// Used where there is no channel database to hold configured backups.
+func nameMatchedBackups(channels []M3UChannelStructXEPG) (backups [][]string) {
+
+	backups = make([][]string, len(channels))
+
+	var byName = make(map[string][]int)
+	for i, channel := range channels {
+		if name := normaliseChannelName(channel.Name); len(name) > 0 && len(channel.URL) > 0 {
+			byName[name] = append(byName[name], i)
+		}
+	}
+
+	for _, group := range byName {
+
+		if len(group) < 2 {
+			continue
+		}
+
+		for _, target := range group {
+
+			var candidates = append([]int(nil), group...)
+			sort.SliceStable(candidates, func(a, b int) bool {
+				return channels[candidates[a]].FileM3UID != channels[target].FileM3UID &&
+					channels[candidates[b]].FileM3UID == channels[target].FileM3UID
+			})
+
+			for _, c := range candidates {
+				var url = channels[c].URL
+				if len(backups[target]) == len(backupSlots) {
+					break
+				}
+				if url == channels[target].URL || indexOfString(url, backups[target]) != -1 {
+					continue
+				}
+				backups[target] = append(backups[target], url)
+			}
+
+		}
+
+	}
 
 	return
 }

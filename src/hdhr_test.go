@@ -238,3 +238,37 @@ func TestStreamFailsOverToBackup(t *testing.T) {
 		t.Errorf("redirected to %q, want the backup %q", w.Header().Get("Location"), backup.URL+"/stream")
 	}
 }
+
+// The streaming URL cache is filled by whichever caller registers a channel
+// first. buildM3U (no backups) runs during every guide build, before Plex asks
+// for the lineup; the lineup's backups have to reach the cached entry anyway,
+// and a later change to a channel's backups has to replace the old ones.
+func TestStreamingURLPicksUpBackupChanges(t *testing.T) {
+
+	streamingURLsLock.Lock()
+	var old = Data.Cache.StreamingURLS
+	Data.Cache.StreamingURLS = make(map[string]StreamInfo)
+	streamingURLsLock.Unlock()
+	t.Cleanup(func() {
+		streamingURLsLock.Lock()
+		Data.Cache.StreamingURLS = old
+		streamingURLsLock.Unlock()
+	})
+
+	var urlID = getMD5("M1-http://p/1.ts")
+
+	createStreamingURL("M3U", "M1", "1000", "One", "http://p/1.ts", "", "", "")
+	createStreamingURL("DVR", "M1", "1000", "One", "http://p/1.ts", "http://b/1.ts", "", "")
+
+	info, err := getStreamInfo(urlID)
+	if err != nil || info.BackupURL1 != "http://b/1.ts" {
+		t.Fatalf("after the lineup registered a backup: BackupURL1 = %q, %v; want http://b/1.ts", info.BackupURL1, err)
+	}
+
+	createStreamingURL("DVR", "M1", "1001", "One HD", "http://p/1.ts", "http://c/1.ts", "http://d/1.ts", "")
+
+	info, _ = getStreamInfo(urlID)
+	if info.BackupURL1 != "http://c/1.ts" || info.BackupURL2 != "http://d/1.ts" || info.ChannelNumber != "1001" || info.Name != "One HD" {
+		t.Fatalf("after the backups changed: %+v", info)
+	}
+}

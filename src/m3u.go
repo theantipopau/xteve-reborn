@@ -34,7 +34,9 @@ func parsePlaylist(filename, fileType string) (channels []interface{}, err error
 }
 
 // Streams filtern
-func filterThisStream(s interface{}) (status bool) {
+// filterThisStream reports whether a stream passes the filters, and the
+// starting channel number of the filter it matched (0: none set).
+func filterThisStream(s interface{}) (status bool, startingNumber float64) {
 
 	status = false
 	var stream = s.(map[string]string)
@@ -119,24 +121,24 @@ func filterThisStream(s interface{}) (status bool) {
 			if len(exclude) > 0 {
 				var status = checkConditions(search, exclude, "exclude")
 				if status == false {
-					return false
+					return false, 0
 				}
 			}
 
 			if len(include) > 0 {
 				var status = checkConditions(search, include, "include")
 				if status == false {
-					return false
+					return false, 0
 				}
 			}
 
-			return true
+			return true, filter.StartingNumber
 
 		}
 
 	}
 
-	return false
+	return false, 0
 }
 
 // Bedingungen für den Filter
@@ -229,7 +231,7 @@ func buildM3U(groups []string) (m3u string, err error) {
 		var channel = m3uChannels[channelNumber]
 
 		var parameter = fmt.Sprintf(`#EXTINF:0 channelID="%s" tvg-chno="%s" tvg-name="%s" tvg-id="%s" tvg-logo="%s" group-title="%s",%s`+"\n", channel.XEPG, channel.XChannelID, channel.XName, channel.XChannelID, imgc.Image.GetURL(channel.TvgLogo), channel.XGroupTitle, channel.XName)
-		var stream, err = createStreamingURL("M3U", channel.FileM3UID, channel.XChannelID, channel.XName, channel.URL)
+		var stream, err = createStreamingURL("M3U", channel.FileM3UID, channel.XChannelID, channel.XName, channel.URL, channel.XBackupChannel1, channel.XBackupChannel2, channel.XBackupChannel3)
 		if err == nil {
 
 			// Per-stream directives (#KODIPROP, #EXTVLCOPT, #EXTHTTP, ...) go

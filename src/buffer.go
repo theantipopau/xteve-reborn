@@ -228,6 +228,24 @@ func activeClientConnections(streamURL string) int {
 // further downstream).
 //
 // The idle-first selection is credited to c0y0t3d3n's iptv project.
+// sourceAccount names the provider account a stream URL is served from: the
+// host, plus the username for Xtream-style /live/<user>/<pass>/<id> URLs, so
+// two accounts on one panel count as different sources.
+func sourceAccount(streamURL string) string {
+
+	var parsed, err = url.Parse(streamURL)
+	if err != nil {
+		return streamURL
+	}
+
+	var parts = strings.Split(strings.Trim(parsed.Path, "/"), "/")
+	if len(parts) >= 4 && parts[0] == "live" {
+		return strings.ToLower(parsed.Host) + "/" + parts[1]
+	}
+
+	return strings.ToLower(parsed.Host)
+}
+
 func resolveReachableStreamURL(streamInfo StreamInfo) string {
 
 	var primary = streamInfo.URL
@@ -254,6 +272,14 @@ func resolveReachableStreamURL(streamInfo StreamInfo) string {
 		for _, backupURL := range []string{streamInfo.BackupURL1, streamInfo.BackupURL2, streamInfo.BackupURL3} {
 
 			if len(backupURL) == 0 || backupURL == primary {
+				continue
+			}
+
+			// A backup on the same account (the provider's SD/HD variant of
+			// the channel) is for failover only. Moving a viewer to it while
+			// the primary works would open a second connection on the account
+			// instead of sharing the stream already running.
+			if sourceAccount(backupURL) == sourceAccount(primary) {
 				continue
 			}
 

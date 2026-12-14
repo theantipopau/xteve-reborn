@@ -365,6 +365,19 @@ func sourceChanged(ref providerRef, source string) (changed bool, err error) {
 	var validator sourceValidator
 	var remote = strings.HasPrefix(source, "http://") || strings.HasPrefix(source, "https://")
 
+	if xs, ok := parseXtreamSource(source); ok && ref.fileType == "m3u" {
+
+		// No conditional request for the Xtream API: build the playlist and
+		// compare it with the saved copy. buildXtreamM3U sorts its output,
+		// so an unchanged lineup compares equal.
+		body, err = buildXtreamM3U(xs)
+		if err != nil {
+			return false, err
+		}
+		return bytes.Equal(body, local) == false, nil
+
+	}
+
 	if remote {
 
 		req, err := http.NewRequest("GET", source, nil)

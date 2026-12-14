@@ -330,6 +330,12 @@ func saveFiles(request RequestStruct, fileType string) (err error) {
 			for key, value := range data.(map[string]interface{}) {
 
 				var oldData = filesMap[dataID].(map[string]interface{})
+
+				// A new guide time offset only shows after a guide rebuild.
+				if key == "offset" && fmt.Sprint(oldData[key]) != fmt.Sprint(value) {
+					reloadData = true
+				}
+
 				oldData[key] = value
 
 			}
@@ -765,8 +771,17 @@ func createFilterRules() (err error) {
 	Data.Filter = nil
 	var dataFilter Filter
 
-	for _, f := range Settings.Filter {
+	// In the order the filters were created (keys 0, 1, ...), so a stream
+	// that matches two filters always gets the same one's starting number.
+	var keys = make([]int64, 0, len(Settings.Filter))
+	for key := range Settings.Filter {
+		keys = append(keys, key)
+	}
+	sort.Slice(keys, func(i, j int) bool { return keys[i] < keys[j] })
 
+	for _, key := range keys {
+
+		var f = Settings.Filter[key]
 		var filter FilterStruct
 
 		var exclude, include string
@@ -774,6 +789,13 @@ func createFilterRules() (err error) {
 		err = json.Unmarshal([]byte(mapToJSON(f)), &filter)
 		if err != nil {
 			return
+		}
+
+		// Read from the raw map: the web UI sends it as text.
+		if raw, ok := f.(map[string]interface{}); ok && raw["startingNumber"] != nil {
+			dataFilter.StartingNumber, _ = strconv.ParseFloat(strings.TrimSpace(fmt.Sprint(raw["startingNumber"])), 64)
+		} else {
+			dataFilter.StartingNumber = 0
 		}
 
 		switch filter.Type {
@@ -916,7 +938,10 @@ func buildDatabaseDVR() (err error) {
 
 				// Neuer Filter ab Version 1.3.0
 				var preview string
-				var status = filterThisStream(stream)
+				var status, startingNumber = filterThisStream(stream)
+				if status && startingNumber > 0 {
+					s["_filter.start"] = fmt.Sprintf("%g", startingNumber)
+				}
 
 				if name, ok := s["name"]; ok {
 					var group string

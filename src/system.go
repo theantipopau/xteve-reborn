@@ -341,31 +341,28 @@ func createStreamingURL(streamingType, playlistID, channelNumber, channelName, u
 
 	var urlID = getMD5(fmt.Sprintf("%s-%s", playlistID, url))
 
-	if s, ok := Data.Cache.StreamingURLS[urlID]; ok {
+	// The id depends only on the playlist and the primary URL, so a client's
+	// stream address stays the same. Everything else is refreshed on every
+	// call: the entry used to be kept as first created, so backups added or
+	// changed later - including the lineup's, whenever buildM3U had registered
+	// the channel first, which every guide build does - were never used.
+	streamInfo.URL = url
+	streamInfo.Name = channelName
+	streamInfo.PlaylistID = playlistID
+	streamInfo.ChannelNumber = channelNumber
+	streamInfo.URLid = urlID
 
-		streamInfo = s
-
-	} else {
-
-		streamInfo.URL = url
-		streamInfo.Name = channelName
-		streamInfo.PlaylistID = playlistID
-		streamInfo.ChannelNumber = channelNumber
-		streamInfo.URLid = urlID
-
-		if len(backupURLs) > 0 {
-			streamInfo.BackupURL1 = backupURLs[0]
-		}
-		if len(backupURLs) > 1 {
-			streamInfo.BackupURL2 = backupURLs[1]
-		}
-		if len(backupURLs) > 2 {
-			streamInfo.BackupURL3 = backupURLs[2]
-		}
-
-		Data.Cache.StreamingURLS[urlID] = streamInfo
-
+	if len(backupURLs) > 0 {
+		streamInfo.BackupURL1 = backupURLs[0]
 	}
+	if len(backupURLs) > 1 {
+		streamInfo.BackupURL2 = backupURLs[1]
+	}
+	if len(backupURLs) > 2 {
+		streamInfo.BackupURL3 = backupURLs[2]
+	}
+
+	Data.Cache.StreamingURLS[urlID] = streamInfo
 
 	streamingURLsLock.Unlock()
 
